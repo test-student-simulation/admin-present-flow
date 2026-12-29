@@ -10,6 +10,8 @@ import {
 import { useRoom } from "../lib/use-room";
 import { ConnectionNotice } from "./connection-notice";
 import { ConfirmDialog } from "./dialog";
+import { RecordsPanel } from "./records-panel";
+import { ScheduleList } from "./schedule-list";
 import { seatLabel, SeatMap } from "./seat-map";
 
 const CORNER_LABELS: Record<Corner, string> = {
@@ -31,9 +33,10 @@ function numberSeats(corner: Corner | null, taken: TakenSeat[]) {
 }
 
 export function AdminApp() {
-  const { state, send } = useRoom("admin");
+  const { state, client } = useRoom("admin");
+  const { send } = client;
   const [releasing, setReleasing] = useState<TakenSeat | null>(null);
-  const { room, loggedIn, connected, pending, startCorner, error } = state;
+  const { room, loggedIn, connected, pending, startCorner, started, error } = state;
 
   if (loggedIn === false) {
     return (
@@ -54,11 +57,21 @@ export function AdminApp() {
 
   const isSchedule = room.mode === "schedule";
   const busy = !connected || pending;
+  const presenters = state.presenters ?? [];
+  const current = presenters.find((item) => item.status === "current");
+  const remaining = presenters.filter((item) => item.status !== "done").length;
+  const records = (
+    <RecordsPanel
+      disabled={busy}
+      requestExport={client.requestExport}
+      onReset={() => send({ type: "admin.reset" })}
+    />
+  );
   const cornerButton = (corner: Corner) => (
     <button
       type="button"
       aria-pressed={startCorner === corner}
-      disabled={busy}
+      disabled={busy || started}
       onClick={() => send({ type: "admin.setStartCorner", corner })}
       className="corner-button"
     >
@@ -98,10 +111,51 @@ export function AdminApp() {
             </span>
           </div>
           <p className="text-sm">
-            着席{" "}
-            <strong className="text-lg tabular-nums">{room.seats.length}</strong>{" "}
+            {isSchedule ? "残り" : "着席"}{" "}
+            <strong className="text-lg tabular-nums">
+              {isSchedule ? remaining : room.seats.length}
+            </strong>{" "}
             人
           </p>
+          {isSchedule && (
+            <div className="flex w-full flex-wrap items-center gap-2">
+              <p className="min-w-48 flex-1 font-bold">
+                {current
+                  ? `発表中：${current.name}`
+                  : presenters.length > 0 && "全員の発表が終わりました"}
+              </p>
+              <button
+                type="button"
+                className="button-secondary"
+                disabled={busy || !started}
+                onClick={() =>
+                  send({ type: "admin.back", currentId: current?.id ?? null })
+                }
+              >
+                戻る
+              </button>
+              <button
+                type="button"
+                className="button-secondary"
+                disabled={busy || !current || remaining < 2}
+                onClick={() =>
+                  current && send({ type: "admin.pass", currentId: current.id })
+                }
+              >
+                パス
+              </button>
+              <button
+                type="button"
+                className="button-primary min-w-28"
+                disabled={busy || !current}
+                onClick={() =>
+                  current && send({ type: "admin.next", currentId: current.id })
+                }
+              >
+                次
+              </button>
+            </div>
+          )}
           {error && (
             <p role="alert" className="w-full text-sm font-bold text-danger">
               {error.message}
@@ -111,17 +165,24 @@ export function AdminApp() {
       </section>
 
       {isSchedule ? (
-        <main className="grid flex-1 place-items-center p-8 text-center">
-          <div>
-            <h1 className="text-lg font-bold">発表スケジュール</h1>
-            <p className="mt-2 text-sm text-muted">この画面は準備中です。</p>
-          </div>
+        <main className="mx-auto w-full max-w-3xl flex-1 px-6 pt-5 pb-10">
+          <h1 className="mb-3 text-xl font-bold">発表スケジュール</h1>
+          <ScheduleList
+            presenters={presenters}
+            myLikes={state.reactions.mine}
+            client={client}
+            connected={connected}
+          />
+          {records}
         </main>
       ) : (
         <main className="mx-auto w-full max-w-3xl flex-1 px-6 pt-5 pb-10">
           <h1 className="text-xl font-bold">座席</h1>
           <p className="mt-1 mb-4 text-sm text-muted">
-            四隅のボタンでスタート位置を選ぶと、席に発表順が出ます。選択済みの席は、押すと解除できます。
+            {started
+              ? "発表の途中です。スタート位置を変えるには、発表スケジュールで最初の発表者まで戻してください。"
+              : "四隅のボタンでスタート位置を選ぶと、席に発表順が出ます。"}
+            選択済みの席は、押すと解除できます。
           </p>
           <div className="mb-3 flex justify-between">
             {cornerButton("front-left")}
@@ -129,7 +190,7 @@ export function AdminApp() {
           </div>
           <SeatMap
             taken={room.seats}
-            order={numberSeats(startCorner, room.seats)}
+            order={started ? undefined : numberSeats(startCorner, room.seats)}
             canPress={(_, isTaken) => !busy && isTaken}
             onPress={(seat) =>
               setReleasing(
@@ -141,6 +202,7 @@ export function AdminApp() {
             {cornerButton("back-left")}
             {cornerButton("back-right")}
           </div>
+          {records}
         </main>
       )}
 

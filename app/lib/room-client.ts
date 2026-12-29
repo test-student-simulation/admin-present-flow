@@ -4,17 +4,24 @@ import {
   type ClientMessage,
   type Corner,
   type ErrorCode,
+  type ExportFile,
+  type LikeKind,
   type Mode,
+  type Presenter,
   type Profile,
+  type ReceivedReactions,
   type Seat,
   type ServerMessage,
   type TakenSeat,
 } from "./protocol";
+import { createRandomId } from "./random-id";
+import { ViewingTracker } from "./viewing-tracker";
 
-const WEBSOCKET_URL =
+/** 手元では、画面を開いたのと同じパソコン（localhost や 192.168.x.x）の Worker につなぐ。 */
+const getWebSocketUrl = () =>
   process.env.NODE_ENV === "production"
     ? "wss://present-server.nakada-toyohisa.workers.dev/websocket"
-    : "ws://localhost:5173/websocket";
+    : `ws://${window.location.hostname}:5173/websocket`;
 
 const PING_INTERVAL_MS = 25_000;
 const PONG_TIMEOUT_MS = 5_000;
@@ -28,10 +35,24 @@ export type RoomState = {
   /** 送信した操作の応答を待っている間は true */
   pending: boolean;
   room: { mode: Mode; seats: TakenSeat[] } | null;
-  me: { seat: Seat | null; profile: Profile | null } | null;
+  me: {
+    seat: Seat | null;
+    profile: Profile | null;
+    presenterId: string | null;
+  } | null;
+  /** 発表順。席選択モードの間は null */
+  presenters: Presenter[] | null;
+  reactions: {
+    /** 自分が押したいいね */
+    mine: { presenterId: string; kind: string }[];
+    /** 自分の発表への反応。発表者でなければ null */
+    received: ReceivedReactions | null;
+  };
   /** null は確認中 */
   loggedIn: boolean | null;
   startCorner: Corner | null;
+  /** 発表が1人でも進んでいるか */
+  started: boolean;
   error: { code: ErrorCode; message: string } | null;
 };
 
@@ -40,8 +61,11 @@ const INITIAL_STATE: RoomState = {
   pending: false,
   room: null,
   me: null,
+  presenters: null,
+  reactions: { mine: [], received: null },
   loggedIn: null,
   startCorner: null,
+  started: false,
   error: null,
 };
 
@@ -55,6 +79,15 @@ export class RoomClient {
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
   #pingTimer: ReturnType<typeof setInterval> | undefined;
   #pongTimer: ReturnType<typeof setTimeout> | undefined;
+
+  #unsentOpens: string[] = [];
+  #pendingExport: {
+    resolve: (files: ExportFile[]) => void;
+    reject: (reason: Error) => void;
+  } | null = null;
+  readonly #tracker = new ViewingTracker((sentAt, segments) =>
+    this.#post({ type: "student.viewing", sentAt, segments }),
+  );
 
   constructor(private readonly role: "student" | "admin") {}
 
@@ -79,15 +112,42 @@ export class RoomClient {
       this.#running = false;
       document.removeEventListener("visibilitychange", this.#onVisibilityChange);
       window.removeEventListener("online", this.#checkConnection);
+      this.#tracker.stop();
       this.#disconnect();
     };
   };
 
+  /** 応答が届くまで、ほかの操作を止める送信 */
   readonly send = (message: ClientMessage) => {
-    if (this.#socket?.readyState !== WebSocket.OPEN) return;
-    this.#socket.send(JSON.stringify(message));
-    this.#update({ pending: true, error: null });
+    if (this.#post(message)) this.#update({ pending: true, error: null });
   };
+
+  readonly setLike = (presenterId: string, kind: LikeKind, on: boolean) => {
+    this.#post({ type: "like", presenterId, kind, on });
+  };
+
+  /** 発表者のアプリへのリンクが押されたときに呼ぶ。切断中なら、つながってから送る。 */
+  readonly openApp = (presenterId: string) => {
+    this.#tracker.openedApp(presenterId);
+    if (!this.#post({ type: "openApp", presenterId })) {
+      this.#unsentOpens.push(presenterId);
+    }
+  };
+
+  readonly requestExport = () =>
+    new Promise<ExportFile[]>((resolve, reject) => {
+      if (this.#post({ type: "admin.export" })) {
+        this.#pendingExport = { resolve, reject };
+      } else {
+        reject(new Error("not connected"));
+      }
+    });
+
+  #post(message: ClientMessage): boolean {
+    if (this.#socket?.readyState !== WebSocket.OPEN) return false;
+    this.#socket.send(JSON.stringify(message));
+    return true;
+  }
 
   readonly clearError = () => {
     if (this.#state.error) this.#update({ error: null });
@@ -100,7 +160,7 @@ export class RoomClient {
 
   #connect() {
     this.#disconnect();
-    const socket = new WebSocket(WEBSOCKET_URL);
+    const socket = new WebSocket(getWebSocketUrl());
     this.#socket = socket;
 
     // 古い接続のイベントが、つなぎ直した後の状態を壊さないようにする。
@@ -127,6 +187,8 @@ export class RoomClient {
     clearTimeout(this.#retryTimer);
     clearTimeout(this.#pongTimer);
     clearInterval(this.#pingTimer);
+    this.#pendingExport?.reject(new Error("disconnected"));
+    this.#pendingExport = null;
     const socket = this.#socket;
     this.#socket = null;
     socket?.close();
@@ -177,23 +239,63 @@ export class RoomClient {
       case "room":
         this.#update({
           room: { mode: message.mode, seats: message.seats },
+          ...(message.mode === "seating" && { presenters: null }),
           // 教員の操作の多くは、この配信が応答になる。
           ...(this.role === "admin" && { pending: false }),
         });
         return;
       case "me":
         this.#update({
-          me: { seat: message.seat, profile: message.profile },
+          me: {
+            seat: message.seat,
+            profile: message.profile,
+            presenterId: message.presenterId,
+          },
           pending: false,
           error: null,
         });
+        // 同意した学生だけ、画面を見ていた時間を記録する。
+        if (message.profile?.consent) this.#tracker.start();
+        else this.#tracker.discard();
+        for (const presenterId of this.#unsentOpens.splice(0)) {
+          this.#post({ type: "openApp", presenterId });
+        }
+        return;
+      case "reactions":
+        this.#update({
+          reactions: { mine: message.mine, received: message.received },
+        });
+        return;
+      case "admin.received":
+        this.#update({
+          presenters:
+            this.#state.presenters?.map((item) =>
+              item.id === message.presenterId
+                ? { ...item, received: message.received }
+                : item,
+            ) ?? null,
+        });
+        return;
+      case "viewing.saved":
+        this.#tracker.confirm(message.ids);
+        return;
+      case "export":
+        this.#pendingExport?.resolve(message.files);
+        this.#pendingExport = null;
+        return;
+      case "schedule":
+        this.#update({ presenters: message.presenters });
         return;
       case "admin.session":
         writeStorage("sessionStorage", ADMIN_TOKEN_KEY, message.token);
         this.#update({ loggedIn: true, pending: false });
         return;
       case "admin.settings":
-        this.#update({ startCorner: message.startCorner, pending: false });
+        this.#update({
+          startCorner: message.startCorner,
+          started: message.started,
+          pending: false,
+        });
         return;
       case "error":
         if (message.code === "login-required") {
@@ -214,7 +316,7 @@ let fallbackClientId: string | undefined;
 function getClientId(): string {
   const saved = readStorage("localStorage", CLIENT_ID_KEY);
   if (saved) return saved;
-  fallbackClientId ??= crypto.randomUUID();
+  fallbackClientId ??= createRandomId();
   writeStorage("localStorage", CLIENT_ID_KEY, fallbackClientId);
   return fallbackClientId;
 }

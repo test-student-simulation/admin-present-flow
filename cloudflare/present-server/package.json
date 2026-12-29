@@ -4,6 +4,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "cf dev",
+		"dev:phone": "cf dev --host",
 		"build": "cf build",
 		"deploy": "cf deploy",
 		"check": "cf workers types && vp check",

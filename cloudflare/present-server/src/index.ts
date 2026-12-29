@@ -1,3 +1,5 @@
+import { isAllowedOrigin } from "./origin.ts";
+
 export { WebSocketRoom } from "./room.ts";
 
 export default {
@@ -16,7 +18,7 @@ export default {
 			}
 
 			// 許可したサイトのページからの接続だけを受け付ける。
-			if (request.headers.get("Origin") !== env.ALLOWED_ORIGIN) {
+			if (!isAllowedOrigin(request.headers.get("Origin"), url, env.ALLOWED_ORIGIN)) {
 				return new Response("Forbidden", { status: 403 });
 			}
 

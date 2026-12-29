@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import {
 	CORNERS,
+	normalizeAppUrl,
 	normalizeStudentId,
 	SEAT_COUNT,
 	SEATS_PER_ROW,
@@ -12,6 +13,21 @@ it("学籍番号を大文字・半角にそろえる", () => {
 	expect(normalizeStudentId(" ２５ＩＭ０００１ ")).toBe("25IM0001");
 	for (const bad of ["", "25im001", "25im00011", "25ab0001", "im250001"]) {
 		expect(normalizeStudentId(bad)).toBeNull();
+	}
+});
+
+it("アプリのURLは http(s) だけを受け付け、省略された https:// を補う", () => {
+	expect(normalizeAppUrl("  ")).toBe("");
+	expect(normalizeAppUrl("my-app.vercel.app")).toBe("https://my-app.vercel.app/");
+	expect(normalizeAppUrl("http://example.com/a?b=1")).toBe("http://example.com/a?b=1");
+	for (const bad of [
+		"javascript:alert(1)",
+		"data:text/html,a",
+		"http://localhost:3000",
+		"アプリ",
+		`https://example.com/${"a".repeat(500)}`,
+	]) {
+		expect(normalizeAppUrl(bad)).toBeNull();
 	}
 });
 

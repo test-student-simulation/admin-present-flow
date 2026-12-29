@@ -6,10 +6,13 @@ import { useRoom } from "../lib/use-room";
 import { ConnectionNotice } from "./connection-notice";
 import { ConfirmDialog } from "./dialog";
 import { ProfileDialog } from "./profile-dialog";
+import { ReactionsCard } from "./reactions-card";
+import { ScheduleList } from "./schedule-list";
 import { SeatMap } from "./seat-map";
 
 export function StudentApp() {
-  const { state, send, clearError } = useRoom("student");
+  const { state, client } = useRoom("student");
+  const { send, clearError } = client;
   const [selectedSeat, setSelectedSeat] = useState<Seat | null>(null);
   const [confirmingRelease, setConfirmingRelease] = useState(false);
 
@@ -31,14 +34,28 @@ export function StudentApp() {
     clearError();
   };
 
-  if (room.mode === "schedule") {
+  const isSchedule = room.mode === "schedule";
+  if (isSchedule && me.presenterId) {
     return (
-      <main className="grid flex-1 place-items-center p-8 text-center">
-        <div>
-          <h1 className="text-lg font-bold">発表スケジュール</h1>
-          <p className="mt-2 text-sm text-muted">この画面は準備中です。</p>
-        </div>
-      </main>
+      <>
+        <ConnectionNotice connected={connected} />
+        <main className="mx-auto w-full max-w-3xl flex-1 px-3 pt-4 pb-8 sm:px-6">
+          <h1 className="mb-3 px-1 text-xl font-bold">発表スケジュール</h1>
+          {state.reactions.received && (
+            <ReactionsCard
+              reactions={state.reactions.received}
+              hasApp={Boolean(me.profile?.appUrl)}
+            />
+          )}
+          <ScheduleList
+            presenters={state.presenters ?? []}
+            myId={me.presenterId}
+            myLikes={state.reactions.mine}
+            client={client}
+            connected={connected}
+          />
+        </main>
+      </>
     );
   }
 
@@ -51,6 +68,11 @@ export function StudentApp() {
             {seated
               ? "発表が始まるまで、この画面のままお待ちください"
               : "今いる席をタップしてください"}
+            {isSchedule && (
+              <span className="mt-0.5 block text-sm font-normal text-muted">
+                発表が始まっています。席を登録すると、発表順に追加されます。
+              </span>
+            )}
           </h1>
           {seated && (
             <button

@@ -13,5 +13,5 @@ export function useRoom(role: "student" | "admin") {
 
   useEffect(() => client.start(), [client]);
 
-  return { state, send: client.send, clearError: client.clearError };
+  return { state, client };
 }

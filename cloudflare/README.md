@@ -1,171 +1,237 @@
-# Cloudflare Worker環境構築
+# Cloudflare Workerの仕様
 
-`admin-present-flow` のリアルタイム通信サーバーをCloudflare WorkersとDurable Objectsで構築する手順・設定の記録です。
+`admin-present-flow` の通信と保存を担当するサーバーです。画面の仕様と、アプリ全体の動かし方は[トップのREADME](../README.md)を参照してください。
 
-## 1. ディレクトリ構成
+## 目次
 
-Next.jsアプリケーションとCloudflare Workerを同じGitリポジトリで管理します。Workerは独立したプロジェクトとして扱います。
+- [全体の仕組み](#全体の仕組み)
+- [ファイル](#ファイル)
+- [接続と権限](#接続と権限)
+- [メッセージ](#メッセージ)
+- [保存データ](#保存データ)
+- [発表順の処理](#発表順の処理)
+- [使用履歴の処理](#使用履歴の処理)
+- [書き出すファイル](#書き出すファイル)
+- [設定](#設定)
+- [開発とテスト](#開発とテスト)
+- [デプロイ](#デプロイ)
 
-```text
-admin-present-flow/
-├── app/                              # Next.js
-└── cloudflare/
-    └── present-server/
-        ├── src/
-        ├── test/
-        ├── cloudflare.config.ts
-        ├── package.json
-        ├── package-lock.json
-        ├── tsconfig.json
-        ├── vite.config.ts
-        └── vitest.config.ts
-```
+## 全体の仕組み
 
-## 2. プロジェクトの作成
+- `/websocket` への接続を受け付け、`WebSocketRoom` というDurable Objectに渡す。
+- ルームは `main` の1つだけで、全員が同じルームに入る。
+- 届いた操作は、検証してSQLiteに保存してから、必要な相手にだけ配信する。届いたメッセージをそのまま転送することはない。
+- 状態はすべてSQLiteにあるので、Workerが休止・再起動しても続きから動く。
+- `/websocket` 以外のURLには `Hello World!` を返す。Workerが動いているかの確認に使う。
 
-Cloudflareの新しいCLIを使って作成しました。
+## ファイル
 
-```bash
-cd cloudflare
-cf init
-```
-
-作成したプロジェクト名は `present-server` です。
-
-当初 `npm create cloudflare@latest` を試しましたが、実行環境ではCreate Cloudflareの廃止メッセージが表示されたため、`cf init` を使用しました。
-
-## 3. package.json
-
-主なスクリプトと依存関係は次のとおりです。
-
-```json
-{
-  "name": "present-server",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "dev": "cf dev",
-    "build": "cf build",
-    "deploy": "cf deploy",
-    "check": "cf workers types && vp check",
-    "format": "vp fmt",
-    "test": "vp test",
-    "typecheck": "cf workers types && vp check --no-fmt --no-lint"
-  },
-  "devDependencies": {
-    "@cloudflare/oxlint-config": "0.3.0",
-    "@cloudflare/vite-plugin": "^2.0.0",
-    "@cloudflare/vitest-plugin": "^1.8.3",
-    "cf": "^1.4.0",
-    "typescript": "^7.0.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
-    "vite-plus": "1.10.0",
-    "vitest": "5.1.2"
-  },
-  "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
-    "vitest": "5.1.2"
-  },
-  "engines": {
-    "node": "^22.19.0 || ^24.11.0 || >=26.0.0"
-  }
-}
-```
-
-## 4. Cloudflare設定
-
-設定は `cloudflare.config.ts` にあります。
-
-- Worker名は `present-server`。
-- `worker.exports` で `WebSocketRoom` Durable Objectを公開します。ストレージはSQLiteです。
-- `worker.env` の値は次のとおりです。
-
-| 名前 | 内容 |
-|---|---|
-| `WORLD` | HTTP応答で使う文字列 |
-| `ALLOWED_ORIGIN` | WebSocket接続を許可するサイト。`cf dev` では `http://localhost:3000`、デプロイ時は本番のVercelのURL |
-| `ADMIN_PASSWORD` | 教員画面のパスワード（シークレット） |
-
-## 5. WorkerとDurable Objectの実装
+`present-server/src/` にあります。
 
 | ファイル | 役割 |
 |---|---|
-| `src/index.ts` | 入口。`/websocket` への接続を確認し、`main` ルームへ渡す |
-| `src/room.ts` | `WebSocketRoom` Durable Object。操作の処理と配信 |
-| `src/store.ts` | SQLiteの読み書き |
-| `src/messages.ts` | 届いたメッセージの検証 |
-| `src/protocol.ts` | メッセージの形式、教室の大きさ、発表順の計算。Next.jsからも読み込む |
+| `index.ts` | 入口。接続を確認し、ルームへ渡す |
+| `origin.ts` | 接続を許可するサイトの判定 |
+| `room.ts` | Durable Object。操作の処理と配信 |
+| `messages.ts` | 届いたメッセージの検証 |
+| `protocol.ts` | メッセージの形式、教室の大きさ、発表順の計算、いいねの種類。Next.jsからも読み込む |
+| `store.ts` | 席、学生、モード、教員のログインの読み書き |
+| `schedule.ts` | 発表順と進み具合の読み書き |
+| `reactions.ts` | いいねと、アプリを開いた記録の読み書き |
+| `log.ts` | 使用履歴の読み書き |
+| `report.ts` | ダウンロード用ファイルの作成 |
 
-届いたメッセージをそのまま全員に転送する、当初のブロードキャストは廃止しました。
+`protocol.ts` はNext.jsからも読み込むため、ほかのファイルをimportしないでください。
 
-## 6. TypeScript設定
+## 接続と権限
 
-`tsconfig.json` の現在の設定です。
+### 接続を許可するサイト
 
-```json
-{
-  "compilerOptions": {
-    "target": "es2024",
-    "lib": ["es2024"],
-    "module": "preserve",
-    "moduleResolution": "bundler",
-    "types": ["@cloudflare/vitest-plugin/types"],
-    "strict": true,
-    "noEmit": true,
-    "allowImportingTsExtensions": true,
-    "isolatedModules": true,
-    "verbatimModuleSyntax": true,
-    "skipLibCheck": true
-  },
-  "include": ["src", "test", "cloudflare.config.ts", ".cloudflare/types"]
-}
-```
+ブラウザが送る `Origin` を確かめ、違えば403で拒否します。
 
-## 7. 認証・ビルド・デプロイ
+| 動かし方 | 許可するサイト |
+|---|---|
+| デプロイ後 | `https://admin-present-flow.vercel.app` |
+| `cf dev` | 同じパソコンで動くNext.js（3000番） |
 
-Workerプロジェクトのディレクトリで実行します。
+防げるのは、ほかのサイトのページからの接続です。ブラウザ以外のプログラムは `Origin` を偽れるため、教員の操作は別にパスワードで守ります。
 
-```bash
-cd cloudflare/present-server
-```
+### 学生
 
-Cloudflareにログインします。
+端末ごとのランダムなIDで見分けます。学籍番号の持ち主かどうかは確認していません。同じ学籍番号で2つの席は登録できません。
 
-```bash
-cf auth login
-```
+### 教員
 
-ログイン状態を確認します。
+- パスワードでログインすると、12時間有効なトークンを発行する。再読み込み後はトークンで戻る。
+- 1つの接続で5回間違えると、その接続を切る。
+- `admin.` で始まる操作は、ログインした接続からだけ受け付ける。
 
-```bash
-cf auth whoami
-```
+## メッセージ
 
-教員画面のパスワードを登録します（初回と変更時だけ）。未登録だとデプロイできません。推測されにくい長めの値にしてください。
+JSONでやり取りします。正確な形式は `protocol.ts` を参照してください。1通の上限は4096文字です。
 
-```bash
-npx cf workers secrets update ADMIN_PASSWORD --type secret_text
-```
+### ブラウザからWorkerへ
 
-ビルドします。
+| type | 送る人 | 内容 |
+|---|---|---|
+| `student.join` | 学生 | 端末のIDを伝えて参加する |
+| `student.selectSeat` | 学生 | 席と発表者情報を登録する |
+| `student.releaseSeat` | 学生 | 自分の席を空ける（席選択モードのみ） |
+| `student.viewing` | 学生 | 見ていた時間を送る |
+| `like` | 両方 | いいねを押す、取り消す |
+| `openApp` | 両方 | 発表者のアプリを開いた |
+| `admin.login` / `admin.resume` | 教員 | パスワード、トークンでログインする |
+| `admin.setStartCorner` | 教員 | スタート位置を決める |
+| `admin.setMode` | 教員 | モードを切り替える |
+| `admin.releaseSeat` | 教員 | 学生の席を解除する（席選択モードのみ） |
+| `admin.next` / `admin.pass` / `admin.back` | 教員 | 次、パス、戻る |
+| `admin.export` | 教員 | 記録を書き出す |
+| `admin.reset` | 教員 | 全データを削除する |
 
-```bash
-npm run build
-```
+`admin.next` などには、押したときに画面に出ていた発表者のIDを付けます。今の発表者と違えば何もしないので、二重に押しても1人しか進みません。
 
-ビルド成功後、デプロイします。
+### Workerからブラウザへ
 
-```bash
-npm run deploy
-```
+| type | 届く人 | 内容 |
+|---|---|---|
+| `room` | 全員 | モード、選択済みの席と学籍番号 |
+| `schedule` | 全員 | 発表順、氏名、発表タイトル、アプリのURL、状態。学籍番号と、もらった反応の数は教員にだけ付ける |
+| `me` | 本人 | 自分の席と入力内容 |
+| `reactions` | 本人 | 自分が押したいいねと、自分の発表への反応 |
+| `viewing.saved` | 本人 | 見ていた時間を保存したことの確認 |
+| `admin.session` / `admin.settings` | 教員 | ログイン結果、スタート位置など |
+| `admin.received` | 教員 | 反応が増減した発表者の、最新の数 |
+| `export` | 書き出した教員 | ファイルの中身 |
+| `error` | 操作した人 | エラーの種類と、画面に出す文 |
 
-初回デプロイ時にはCloudflareへの認証が必要です。デプロイが成功するとWorkerのURLが表示されます。
+`schedule` は発表スケジュールモードの間だけ送ります。もらった反応の数は、発表者本人と教員にだけ送ります。
 
-## 8. 動作確認
+接続確認の `ping` には、Durable Objectを休止させたまま `pong` を返します。
 
-```bash
-npm test         # 自動テスト
-npm run check    # 型と書き方の検査
-```
+## 保存データ
 
-デプロイ後は、WorkerのURLで `Hello World!` が返ることと、Vercelの学生画面に座席表が表示されることを確認します。接続元を制限しているため、ほかのサイトの開発者ツールからはWebSocketに接続できません。
+| テーブル | 内容 |
+|---|---|
+| `settings` | モード、スタート位置 |
+| `students` | 端末のID、学籍番号、氏名、発表タイトル、アプリのURL、同意、席 |
+| `admin_sessions` | 教員のトークンと期限 |
+| `presentations` | 発表順、終了、パス |
+| `schedule_history` | 「戻る」で取り消すための操作履歴 |
+| `likes` | 誰が誰にどのいいねを押しているか |
+| `app_opens` | 誰が誰のアプリを開いたか |
+| `events` | 操作の日時つきの記録 |
+| `viewing` | 見ていた時間と、発表者のアプリを開いていた時間 |
+| `research_codes` | 学籍番号と、研究用の記号の対応 |
+
+- リセットでは、`admin_sessions` 以外をすべて消す。
+- 自動では消えない。授業ごとにリセットする。
+- 稼働中のテーブルに列を足すときは、既存のデータを引き継ぐ処理も書く。例は `store.ts` の `#addAppUrlColumn`。
+
+## 発表順の処理
+
+- スタート位置からの順番は `protocol.ts` の `seatOrder` で計算する。
+- 発表スケジュールモードに切り替えたときに、着席している人から発表順を作る。すでに発表が進んでいれば、順番と進み具合を保ち、増えた人を加え、席が空いた未発表の人を外す。
+- 終わっていない先頭の人が、現在の発表者になる。
+- パスした人は最後に移る。遅刻者は、席の順番が現在の発表者より後ならその位置に、前ならパスと同じ扱いで最後に入る。
+- パスした人の番になった後や、全員が終わった後に来た遅刻者も、最後に入る。
+
+## 使用履歴の処理
+
+- 同意した学生の分だけ保存する。登録し直して同意を外すと、それまでの閲覧時間を消す。
+- 端末の時計はずれていることがあるため、送信時刻との差で、Workerの時計に直して保存する。
+- 書き出すときに、記録のない時間を「見ていない」とする。範囲は、その人の最初の記録から、全員の中で最後の記録まで。
+- 最後の記録から35秒以内は、次の記録がまだ届いていないだけとみなして数えない。
+- 複数のタブなどで重なった時間は、「見ている」を優先する。
+
+## 書き出すファイル
+
+Workerが中身を作り、ブラウザがzipにまとめて保存します。CSVはExcelで開けます。日時は日本時間です。
+
+| ファイル | 内容 |
+|---|---|
+| `README.txt` | 各ファイルと用語の説明 |
+| `named/` | 実名版 |
+| `research/` | 研究用の匿名版 |
+
+どちらのフォルダにも、次の3つが入ります。
+
+| ファイル | 内容 |
+|---|---|
+| `students.csv` | 1人ずつの集計。発表順、いいねの数、アプリを開いた人数・回数、状態ごとの秒数 |
+| `viewing.csv` | 見ている・見ていない・発表者のアプリを開いた時間（同意した人だけ） |
+| `events.csv` | 席の登録・解除、モード切替、次・パス・戻る、いいね、アプリを開いた操作 |
+
+研究用では次のようにします。
+
+- 同意した学生だけを、学籍番号の代わりに記号（例：`P-1a2b3c4d`）で表す。記号はリセットするまで変わらない。
+- 氏名、発表タイトル、アプリのURL、席は含めない。
+- 同意していない学生の操作は除き、発表者として出てくる場合は「（同意なし）」とする。
+
+実名版には個人情報が含まれます。研究で共有するときは、`research/` だけを渡してください。
+
+## 設定
+
+`present-server/cloudflare.config.ts` にあります。
+
+| 名前 | 内容 |
+|---|---|
+| `WORLD` | 動作確認用の応答に使う文字列 |
+| `ALLOWED_ORIGIN` | 接続を許可するサイト。`cf dev` とデプロイで自動的に切り替わる |
+| `ADMIN_PASSWORD` | 教員画面のパスワード。値はファイルに書かず、シークレットとして登録する |
+
+VercelのURLを変えたときは、`PRODUCTION_ORIGIN` を書き換えてデプロイし直します。末尾に `/` は付けません。
+
+設定ファイルから `src/` の普通のファイルをimportすると、`cf dev` が起動しなくなるので注意してください。
+
+### いいねの種類を増やす
+
+`protocol.ts` の `LIKE_KINDS` に1行足し、WorkerとNext.jsの両方をデプロイします。`id` は保存データに使うので、後から変えないでください。
+
+## 開発とテスト
+
+`present-server/` で実行します。
+
+| コマンド | 内容 |
+|---|---|
+| `npm run dev` | 手元で起動する（5173番） |
+| `npm run dev:phone` | 同じWi-Fiのスマホからもつながるように起動する |
+| `npm test` | 自動テスト |
+| `npm run check` | 型と書き方の検査 |
+| `npm run build` | ビルド |
+| `npm run deploy` | 本番へデプロイ |
+
+手元のパスワードは `.dev.vars` に書きます。Gitには入りません。起動の手順は[手元で動かす](../README.md#手元で動かす)を参照してください。
+
+設定を変えた後にエディタで型のエラーが出るときは、`npx cf workers types` を実行します。
+
+## デプロイ
+
+`present-server/` で実行します。
+
+1. Cloudflareにログインする。
+
+   ```bash
+   npx cf auth login
+   npx cf auth whoami   # 確認
+   ```
+
+2. 教員画面のパスワードを登録する（初回と変更時だけ）。実行後に求められたら値を入力する。推測されにくい長めの値にする。
+
+   ```bash
+   npx cf workers secrets update ADMIN_PASSWORD --type secret_text
+   ```
+
+3. テストしてからデプロイする。
+
+   ```bash
+   npm test
+   npm run deploy
+   ```
+
+4. 次の2つを確認する。
+   - `https://present-server.nakada-toyohisa.workers.dev/` に `Hello World!` が出る。
+   - `https://admin-present-flow.vercel.app` に座席表が出る。
+
+WorkerとNext.jsの両方を変えたときは、Workerを先にデプロイします。
+
+このプロジェクトは `cf init` で作成しました。`npm create cloudflare@latest` は廃止の案内が出たため使っていません。

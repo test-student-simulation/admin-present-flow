@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import {
   countCharacters,
   NAME_MAX_LENGTH,
+  normalizeAppUrl,
   normalizeStudentId,
   TITLE_MAX_LENGTH,
   type Profile,
@@ -12,7 +13,7 @@ import {
 import { Dialog } from "./dialog";
 import { seatLabel } from "./seat-map";
 
-type FieldErrors = Partial<Record<"studentId" | "name" | "title", string>>;
+type FieldErrors = Partial<Record<"studentId" | "name" | "title" | "appUrl", string>>;
 
 function validate(profile: Profile): FieldErrors {
   const errors: FieldErrors = {};
@@ -28,6 +29,9 @@ function validate(profile: Profile): FieldErrors {
     errors.title = "発表タイトルを入力してください。";
   } else if (countCharacters(profile.title.trim()) > TITLE_MAX_LENGTH) {
     errors.title = `${TITLE_MAX_LENGTH}文字以内で入力してください。`;
+  }
+  if (normalizeAppUrl(profile.appUrl) === null) {
+    errors.appUrl = "URLを確認してください。例：https://example.com";
   }
   return errors;
 }
@@ -48,7 +52,7 @@ export function ProfileDialog({
   onClose: () => void;
 }) {
   const [profile, setProfile] = useState<Profile>(
-    initial ?? { studentId: "", name: "", title: "", consent: true },
+    initial ?? { studentId: "", name: "", title: "", appUrl: "", consent: true },
   );
   const [errors, setErrors] = useState<FieldErrors>({});
   const titleLength = countCharacters(profile.title.trim());
@@ -70,6 +74,7 @@ export function ProfileDialog({
         <Field
           id="studentId"
           label="学籍番号"
+          required
           value={profile.studentId}
           error={errors.studentId}
           placeholder="25IM0000"
@@ -79,6 +84,7 @@ export function ProfileDialog({
         <Field
           id="name"
           label="氏名"
+          required
           value={profile.name}
           error={errors.name}
           autoComplete="name"
@@ -87,10 +93,22 @@ export function ProfileDialog({
         <Field
           id="title"
           label="発表タイトル"
+          required
           value={profile.title}
           error={errors.title}
           note={`${titleLength} / ${TITLE_MAX_LENGTH}文字`}
           onChange={(title) => change({ title })}
+        />
+        <Field
+          id="appUrl"
+          label="作ったアプリのURL"
+          value={profile.appUrl}
+          error={errors.appUrl}
+          note="発表一覧で全員に表示"
+          placeholder="https://"
+          inputMode="url"
+          autoCapitalize="none"
+          onChange={(appUrl) => change({ appUrl })}
         />
 
         <label className="flex items-start gap-2.5 rounded-lg bg-page p-3 text-xs leading-relaxed">
@@ -101,7 +119,7 @@ export function ProfileDialog({
             className="mt-0.5 size-4 shrink-0 accent-board"
           />
           <span>
-            このアプリの使用履歴を保存し、個人が分からない形にして研究（学会発表など）に使用することに同意します。同意しなくても、アプリは同じように使えます。
+            このアプリの使用履歴（画面を見ていた時間、いいね、発表者のアプリを開いた記録など）を保存し、個人が分からない形にして研究（学会発表など）に使用することに同意します。同意しなくても、アプリは同じように使えます。
           </span>
         </label>
 
@@ -127,6 +145,7 @@ export function ProfileDialog({
 function Field({
   id,
   label,
+  required = false,
   value,
   error,
   note,
@@ -135,10 +154,12 @@ function Field({
 }: {
   id: string;
   label: string;
+  required?: boolean;
   value: string;
   error?: string;
   note?: string;
   placeholder?: string;
+  inputMode?: "url";
   autoCapitalize?: string;
   autoComplete?: string;
   onChange: (value: string) => void;
@@ -146,14 +167,27 @@ function Field({
   return (
     <div>
       <div className="flex items-baseline justify-between">
-        <label htmlFor={id} className="text-sm font-bold">
-          {label}
-        </label>
+        <div className="flex items-center gap-2">
+          <label htmlFor={id} className="text-sm font-bold">
+            {label}
+          </label>
+          <span
+            aria-hidden
+            className={`rounded border px-1.5 py-px text-[11px] font-bold ${
+              required
+                ? "border-danger bg-danger text-white"
+                : "border-seat-edge text-muted"
+            }`}
+          >
+            {required ? "必須" : "任意"}
+          </span>
+        </div>
         {note && <span className="text-xs text-muted tabular-nums">{note}</span>}
       </div>
       <input
         id={id}
         type="text"
+        required={required}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={Boolean(error)}

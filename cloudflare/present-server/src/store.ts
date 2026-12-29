@@ -7,6 +7,7 @@ type StudentRow = {
 	student_id: string;
 	name: string;
 	title: string;
+	app_url: string;
 	consent: number;
 	seat: number | null;
 };
@@ -28,6 +29,7 @@ export class RoomStore {
 				student_id TEXT NOT NULL,
 				name TEXT NOT NULL,
 				title TEXT NOT NULL,
+				app_url TEXT NOT NULL DEFAULT '',
 				consent INTEGER NOT NULL,
 				seat INTEGER UNIQUE,
 				updated_at INTEGER NOT NULL
@@ -37,6 +39,17 @@ export class RoomStore {
 				expires_at INTEGER NOT NULL
 			);
 		`);
+		this.#addAppUrlColumn();
+	}
+
+	/** URL欄がなかった頃に作られたテーブルに、列を足す。 */
+	#addAppUrlColumn(): void {
+		const hasColumn = this.#sql
+			.exec("SELECT 1 FROM pragma_table_info('students') WHERE name = 'app_url'")
+			.toArray().length;
+		if (!hasColumn) {
+			this.#sql.exec("ALTER TABLE students ADD COLUMN app_url TEXT NOT NULL DEFAULT ''");
+		}
 	}
 
 	get mode(): Mode {
@@ -68,7 +81,7 @@ export class RoomStore {
 	student(clientId: string): { seat: Seat | null; profile: Profile } | null {
 		const [row] = this.#sql
 			.exec<StudentRow>(
-				"SELECT student_id, name, title, consent, seat FROM students WHERE client_id = ?",
+				"SELECT student_id, name, title, app_url, consent, seat FROM students WHERE client_id = ?",
 				clientId,
 			)
 			.toArray();
@@ -81,9 +94,25 @@ export class RoomStore {
 				studentId: row.student_id,
 				name: row.name,
 				title: row.title,
+				appUrl: row.app_url,
 				consent: row.consent === 1,
 			},
 		};
+	}
+
+	students(): Array<{ clientId: string; seat: Seat | null; profile: Profile }> {
+		return this.#sql
+			.exec<{ client_id: string }>("SELECT client_id FROM students ORDER BY updated_at DESC")
+			.toArray()
+			.flatMap(({ client_id: clientId }) => {
+				const student = this.student(clientId);
+				return student ? [{ clientId, ...student }] : [];
+			});
+	}
+
+	/** 教員のログイン以外をすべて消す。 */
+	clear(): void {
+		this.#sql.exec("DELETE FROM students; DELETE FROM settings;");
 	}
 
 	clientIdAt(seat: Seat): string | null {
@@ -103,12 +132,13 @@ export class RoomStore {
 
 	saveStudent(clientId: string, seat: Seat, profile: Profile): void {
 		this.#sql.exec(
-			`INSERT INTO students (client_id, student_id, name, title, consent, seat, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)
+			`INSERT INTO students (client_id, student_id, name, title, app_url, consent, seat, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (client_id) DO UPDATE SET
 				student_id = excluded.student_id,
 				name = excluded.name,
 				title = excluded.title,
+				app_url = excluded.app_url,
 				consent = excluded.consent,
 				seat = excluded.seat,
 				updated_at = excluded.updated_at`,
@@ -116,6 +146,7 @@ export class RoomStore {
 			profile.studentId,
 			profile.name,
 			profile.title,
+			profile.appUrl,
 			profile.consent ? 1 : 0,
 			seat,
 			Date.now(),

@@ -41,6 +41,7 @@
 @layer components {
   .button-primary,
   .button-secondary,
+  .button-danger,
   .corner-button {
     min-height: 2.75rem;
     border: 1px solid var(--color-board);
@@ -62,9 +63,43 @@
     color: var(--color-board);
   }
 
+  .button-danger {
+    border-color: var(--color-danger);
+    background: var(--color-surface);
+    color: var(--color-danger);
+  }
+
+  .like-button {
+    min-height: 2.5rem;
+    border: 1px solid var(--color-seat-edge);
+    border-radius: 999px;
+    background: var(--color-surface);
+    padding-inline: 0.875rem;
+    color: var(--color-ink);
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+
+  .like-button[aria-pressed="true"] {
+    border-color: var(--color-mine-edge);
+    background: var(--color-mine);
+  }
+
   .button-primary:disabled,
+  .button-danger:disabled,
   .button-secondary:disabled {
     opacity: 0.5;
+  }
+
+  .corner-button:disabled:not([aria-pressed="true"]) {
+    opacity: 0.5;
+  }
+
+  .tag {
+    border-radius: 0.25rem;
+    padding-inline: 0.375rem;
+    font-size: 0.6875rem;
+    font-weight: 700;
   }
 
   /* 16px 未満にすると、iPhone で入力時に画面が拡大される。 */
