@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Worker 側は独自の検査（npm run check）を使う。
+    "cloudflare/**",
   ]),
 ]);
 

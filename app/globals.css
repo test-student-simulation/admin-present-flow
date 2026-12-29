@@ -1,26 +1,118 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  --color-page: #eef2f0;
+  --color-surface: #ffffff;
+  --color-ink: #17251f;
+  --color-muted: #56655e;
+  --color-board: #1f5a45;
+  --color-desk: #c9a878;
+  --color-seat-edge: #b9c5bf;
+  --color-taken: #cfd8d3;
+  --color-mine: #ffc53d;
+  --color-mine-edge: #b57d00;
+  --color-danger: #b3261e;
+
+  --font-sans:
+    "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Meiryo",
+    "Noto Sans JP", "Noto Sans CJK JP", system-ui, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@layer base {
+  html {
+    color-scheme: light;
+  }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  body {
+    background: var(--color-page);
+    color: var(--color-ink);
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-board);
+    outline-offset: 2px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .button-primary,
+  .button-secondary,
+  .corner-button {
+    min-height: 2.75rem;
+    border: 1px solid var(--color-board);
+    border-radius: 0.5rem;
+    padding-inline: 1rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+  }
+
+  .button-primary,
+  .corner-button[aria-pressed="true"] {
+    background: var(--color-board);
+    color: var(--color-surface);
+  }
+
+  .button-secondary,
+  .corner-button {
+    background: var(--color-surface);
+    color: var(--color-board);
+  }
+
+  .button-primary:disabled,
+  .button-secondary:disabled {
+    opacity: 0.5;
+  }
+
+  /* 16px 未満にすると、iPhone で入力時に画面が拡大される。 */
+  .text-field {
+    width: 100%;
+    border: 1px solid var(--color-seat-edge);
+    border-radius: 0.5rem;
+    background: var(--color-surface);
+    padding: 0.625rem 0.75rem;
+    font-size: 1rem;
+  }
+
+  .text-field[aria-invalid="true"] {
+    border-color: var(--color-danger);
+  }
+
+  .mode-switch {
+    position: relative;
+    width: 3.75rem;
+    height: 2rem;
+    border-radius: 999px;
+    background: var(--color-muted);
+    transition: background-color 150ms;
+  }
+
+  .mode-switch::after {
+    content: "";
+    position: absolute;
+    inset: 0.25rem auto auto 0.25rem;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 999px;
+    background: var(--color-surface);
+    transition: transform 150ms;
+  }
+
+  .mode-switch[aria-checked="true"] {
+    background: var(--color-board);
+  }
+
+  .mode-switch[aria-checked="true"]::after {
+    transform: translateX(1.75rem);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mode-switch,
+    .mode-switch::after {
+      transition: none;
+    }
+  }
 }

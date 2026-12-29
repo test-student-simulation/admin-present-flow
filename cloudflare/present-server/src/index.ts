@@ -1,4 +1,4 @@
-import { DurableObject } from "cloudflare:workers";
+export { WebSocketRoom } from "./room.ts";
 
 export default {
 	async fetch(request, env, ctx): Promise<Response> {
@@ -15,6 +15,11 @@ export default {
 				});
 			}
 
+			// 許可したサイトのページからの接続だけを受け付ける。
+			if (request.headers.get("Origin") !== env.ALLOWED_ORIGIN) {
+				return new Response("Forbidden", { status: 403 });
+			}
+
 			const stub = ctx.exports.WebSocketRoom.getByName("main");
 			return stub.fetch(request);
 		}
@@ -22,22 +27,3 @@ export default {
 		return new Response(`Hello ${env.WORLD}!`);
 	},
 } satisfies ExportedHandler<Env>;
-
-export class WebSocketRoom extends DurableObject {
-	async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
-		for (const socket of this.ctx.getWebSockets()) {
-			socket.send(message);
-		}
-	}
-	async fetch(request: Request): Promise<Response> {
-		const pair = new WebSocketPair();
-		const [client, server] = Object.values(pair);
-
-		this.ctx.acceptWebSocket(server);
-
-		return new Response(null, {
-			status: 101,
-			webSocket: client,
-		});
-	}
-}

@@ -1,0 +1,172 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import {
+  countCharacters,
+  NAME_MAX_LENGTH,
+  normalizeStudentId,
+  TITLE_MAX_LENGTH,
+  type Profile,
+  type Seat,
+} from "../lib/protocol";
+import { Dialog } from "./dialog";
+import { seatLabel } from "./seat-map";
+
+type FieldErrors = Partial<Record<"studentId" | "name" | "title", string>>;
+
+function validate(profile: Profile): FieldErrors {
+  const errors: FieldErrors = {};
+  if (!normalizeStudentId(profile.studentId)) {
+    errors.studentId = "「25IM0000」の形式で入力してください。";
+  }
+  if (!profile.name.trim()) {
+    errors.name = "氏名を入力してください。";
+  } else if (countCharacters(profile.name.trim()) > NAME_MAX_LENGTH) {
+    errors.name = `${NAME_MAX_LENGTH}文字以内で入力してください。`;
+  }
+  if (!profile.title.trim()) {
+    errors.title = "発表タイトルを入力してください。";
+  } else if (countCharacters(profile.title.trim()) > TITLE_MAX_LENGTH) {
+    errors.title = `${TITLE_MAX_LENGTH}文字以内で入力してください。`;
+  }
+  return errors;
+}
+
+export function ProfileDialog({
+  seat,
+  initial,
+  busy,
+  serverError,
+  onSubmit,
+  onClose,
+}: {
+  seat: Seat;
+  initial: Profile | null;
+  busy: boolean;
+  serverError?: string;
+  onSubmit: (profile: Profile) => void;
+  onClose: () => void;
+}) {
+  const [profile, setProfile] = useState<Profile>(
+    initial ?? { studentId: "", name: "", title: "", consent: true },
+  );
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const titleLength = countCharacters(profile.title.trim());
+
+  const change = (patch: Partial<Profile>) =>
+    setProfile((current) => ({ ...current, ...patch }));
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const found = validate(profile);
+    setErrors(found);
+    if (Object.keys(found).length === 0) onSubmit(profile);
+  };
+
+  return (
+    <Dialog title="発表者情報の入力" onClose={onClose}>
+      <p className="mt-1 text-sm text-muted">{seatLabel(seat)}</p>
+      <form onSubmit={submit} noValidate className="mt-4 space-y-4">
+        <Field
+          id="studentId"
+          label="学籍番号"
+          value={profile.studentId}
+          error={errors.studentId}
+          placeholder="25IM0000"
+          autoCapitalize="characters"
+          onChange={(studentId) => change({ studentId })}
+        />
+        <Field
+          id="name"
+          label="氏名"
+          value={profile.name}
+          error={errors.name}
+          autoComplete="name"
+          onChange={(name) => change({ name })}
+        />
+        <Field
+          id="title"
+          label="発表タイトル"
+          value={profile.title}
+          error={errors.title}
+          note={`${titleLength} / ${TITLE_MAX_LENGTH}文字`}
+          onChange={(title) => change({ title })}
+        />
+
+        <label className="flex items-start gap-2.5 rounded-lg bg-page p-3 text-xs leading-relaxed">
+          <input
+            type="checkbox"
+            checked={profile.consent}
+            onChange={(event) => change({ consent: event.target.checked })}
+            className="mt-0.5 size-4 shrink-0 accent-board"
+          />
+          <span>
+            このアプリの使用履歴を保存し、個人が分からない形にして研究（学会発表など）に使用することに同意します。同意しなくても、アプリは同じように使えます。
+          </span>
+        </label>
+
+        {serverError && (
+          <p role="alert" className="text-sm text-danger">
+            {serverError}
+          </p>
+        )}
+
+        <div className="flex justify-end gap-2">
+          <button type="button" className="button-secondary" onClick={onClose}>
+            キャンセル
+          </button>
+          <button type="submit" className="button-primary" disabled={busy}>
+            この席に決める
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+function Field({
+  id,
+  label,
+  value,
+  error,
+  note,
+  onChange,
+  ...input
+}: {
+  id: string;
+  label: string;
+  value: string;
+  error?: string;
+  note?: string;
+  placeholder?: string;
+  autoCapitalize?: string;
+  autoComplete?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <div className="flex items-baseline justify-between">
+        <label htmlFor={id} className="text-sm font-bold">
+          {label}
+        </label>
+        {note && <span className="text-xs text-muted tabular-nums">{note}</span>}
+      </div>
+      <input
+        id={id}
+        type="text"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : undefined}
+        autoComplete="off"
+        className="text-field mt-1"
+        {...input}
+      />
+      {error && (
+        <p id={`${id}-error`} className="mt-1 text-xs text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}

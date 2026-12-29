@@ -74,101 +74,29 @@ cf init
 
 ## 4. Cloudflare設定
 
-`cloudflare.config.ts` の現在の設定です。
-
-```typescript
-import { bindings, defineConfig, exports } from "cf/config";
-import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
-
-export default defineConfig({
-  worker: {
-    name: "present-server",
-    compatibilityDate: "2026-12-17",
-    entrypoint,
-    exports: {
-      WebSocketRoom: exports.durableObject({
-        storage: "sqlite",
-      }),
-    },
-    observability: {
-      enabled: true,
-      logs: { enabled: true },
-      traces: { enabled: true, headSamplingRate: 0.05 },
-      issues: { enabled: true },
-    },
-    env: {
-      WORLD: bindings.text("World"),
-    },
-  },
-});
-```
+設定は `cloudflare.config.ts` にあります。
 
 - Worker名は `present-server`。
-- `worker.exports` で `WebSocketRoom` Durable Objectを公開します。
-- Durable ObjectのストレージにはSQLiteを指定しています。
-- `worker.env` の `WORLD` はHTTP応答で使うテキストバインディングです。
-- `worker.exports` と `worker.env` は用途が異なる設定です。
+- `worker.exports` で `WebSocketRoom` Durable Objectを公開します。ストレージはSQLiteです。
+- `worker.env` の値は次のとおりです。
+
+| 名前 | 内容 |
+|---|---|
+| `WORLD` | HTTP応答で使う文字列 |
+| `ALLOWED_ORIGIN` | WebSocket接続を許可するサイト。`cf dev` では `http://localhost:3000`、デプロイ時は本番のVercelのURL |
+| `ADMIN_PASSWORD` | 教員画面のパスワード（シークレット） |
 
 ## 5. WorkerとDurable Objectの実装
 
-`src/index.ts` の現時点の実装です。
+| ファイル | 役割 |
+|---|---|
+| `src/index.ts` | 入口。`/websocket` への接続を確認し、`main` ルームへ渡す |
+| `src/room.ts` | `WebSocketRoom` Durable Object。操作の処理と配信 |
+| `src/store.ts` | SQLiteの読み書き |
+| `src/messages.ts` | 届いたメッセージの検証 |
+| `src/protocol.ts` | メッセージの形式、教室の大きさ、発表順の計算。Next.jsからも読み込む |
 
-```typescript
-import { DurableObject } from "cloudflare:workers";
-
-export default {
-  async fetch(request, env, ctx): Promise<Response> {
-    const url = new URL(request.url);
-
-    if (url.pathname === "/websocket") {
-      if (request.method !== "GET") {
-        return new Response("Method Not Allowed", { status: 405 });
-      }
-
-      if (request.headers.get("Upgrade") !== "websocket") {
-        return new Response("Expected Upgrade: websocket", {
-          status: 426,
-        });
-      }
-
-      const stub = ctx.exports.WebSocketRoom.getByName("main");
-      return stub.fetch(request);
-    }
-
-    return new Response(`Hello ${env.WORLD}!`);
-  },
-} satisfies ExportedHandler<Env>;
-
-export class WebSocketRoom extends DurableObject {
-  async fetch(request: Request): Promise<Response> {
-    const pair = new WebSocketPair();
-    const [client, server] = Object.values(pair);
-
-    this.ctx.acceptWebSocket(server);
-
-    return new Response(null, {
-      status: 101,
-      webSocket: client,
-    });
-  }
-
-  async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer) {
-    for (const socket of this.ctx.getWebSockets()) {
-      socket.send(message);
-    }
-  }
-}
-```
-
-### 現在の動作
-
-1. `/websocket` へのGETリクエストを受け付けます。
-2. WebSocketへのUpgrade要求であることを確認します。
-3. `ctx.exports.WebSocketRoom.getByName("main")` で `main` ルームのDurable Objectを取得します。
-4. Durable ObjectがWebSocket接続を受け付けます。
-5. `webSocketMessage` が受信メッセージを、同じDurable Objectに接続している全WebSocketへ送信します。
-
-現在の配信方式はブロードキャストです。送信者自身も配信対象に含まれます。
+届いたメッセージをそのまま全員に転送する、当初のブロードキャストは廃止しました。
 
 ## 6. TypeScript設定
 
@@ -213,6 +141,12 @@ cf auth login
 cf auth whoami
 ```
 
+教員画面のパスワードを登録します（初回と変更時だけ）。未登録だとデプロイできません。推測されにくい長めの値にしてください。
+
+```bash
+npx cf workers secrets update ADMIN_PASSWORD --type secret_text
+```
+
 ビルドします。
 
 ```bash
@@ -229,37 +163,9 @@ npm run deploy
 
 ## 8. 動作確認
 
-デプロイしたWorkerのHTTPエンドポイントをブラウザで開き、`Hello World!` が返ることを確認しました。
-
-WebSocketは、WorkerのURLのスキームを `wss` にし、末尾に `/websocket` を付けて接続します。
-
-```javascript
-const ws = new WebSocket(
-  "wss://present-server.<account-subdomain>.workers.dev/websocket"
-);
-
-ws.onopen = () => console.log("connected");
-ws.onmessage = (event) => console.log("received:", event.data);
-ws.onerror = (event) => console.log("error:", event);
+```bash
+npm test         # 自動テスト
+npm run check    # 型と書き方の検査
 ```
 
-接続後、次のように送信します。
-
-```javascript
-ws.send("hello");
-```
-
-ブラウザを2つ開いてそれぞれ接続し、一方から送ったメッセージが両方のブラウザに届くことを確認しました。
-
-## 9. 現時点で未実装の項目
-
-以下は今回の最小構成には含めていません。
-
-- 教員・学生の認証や役割分け
-- メッセージのJSON形式・型定義
-- ルームの分割や個別配信
-- 切断時のアプリケーション側の処理
-- 接続状態や発表状態の永続化
-- Next.jsフロントエンドからの接続
-
-必要になった段階で追加します。
+デプロイ後は、WorkerのURLで `Hello World!` が返ることと、Vercelの学生画面に座席表が表示されることを確認します。接続元を制限しているため、ほかのサイトの開発者ツールからはWebSocketに接続できません。

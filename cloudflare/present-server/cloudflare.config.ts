@@ -1,7 +1,10 @@
 import { bindings, defineConfig, exports } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
-export default defineConfig({
+const PRODUCTION_ORIGIN = "https://admin-present-flow.vercel.app";
+const LOCAL_ORIGIN = "http://localhost:3000";
+
+export default defineConfig(({ mode }) => ({
 	worker: {
 		name: "present-server",
 		compatibilityDate: "2026-12-17",
@@ -19,6 +22,10 @@ export default defineConfig({
 		},
 		env: {
 			WORLD: bindings.text("World"),
+			// `cf dev` で動かすときだけ、手元の Next.js からの接続を受け付ける。
+			ALLOWED_ORIGIN: bindings.text(mode === "development" ? LOCAL_ORIGIN : PRODUCTION_ORIGIN),
+			// 教員画面のパスワード。値はここに書かず、シークレットとして登録する。
+			ADMIN_PASSWORD: bindings.secret(),
 		},
 	},
-});
+}));
