@@ -8,14 +8,14 @@ Next.jsで構築するフロントエンドと、Cloudflare Workers上で動作�
 
 ```text
 admin-present-flow/
-├── src/                         # Next.jsアプリケーション
+├── app/                         # Next.jsアプリケーション
 └── cloudflare/
     └── present-server/          # Cloudflare Workerプロジェクト
 ```
 
 ### 各部分の役割
 
-- **Next.js (`src/`)**
+- **Next.js (`app/`)**
   - 教員・学生が利用する画面を提供します。
   - 教員による発表進行の操作や、学生側への状態表示を担当します。
   - WorkerとはWebSocketで通信します。

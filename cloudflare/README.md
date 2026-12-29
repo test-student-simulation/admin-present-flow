@@ -8,7 +8,7 @@ Next.jsアプリケーションとCloudflare Workerを同じGitリポジトリ�
 
 ```text
 admin-present-flow/
-├── src/                              # Next.js
+├── app/                              # Next.js
 └── cloudflare/
     └── present-server/
         ├── src/
