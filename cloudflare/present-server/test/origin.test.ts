@@ -3,16 +3,25 @@ import { isAllowedOrigin, LOCAL_DEVELOPMENT } from "../src/origin.ts";
 
 const PRODUCTION = "https://admin-present-flow.vercel.app";
 
-it("本番では、本番の画面と手元のNext.jsだけを許可する", () => {
-	const worker = new URL("https://present-server.example.workers.dev/websocket");
-	for (const origin of [
-		PRODUCTION,
-		"http://localhost:3000",
-		"http://192.168.1.5:3000",
-		"http://172.20.10.2:3000",
-		"http://10.0.0.8:3000",
-	]) {
-		expect(isAllowedOrigin(origin, worker, PRODUCTION)).toBe(true);
+const worker = new URL("https://present-server.example.workers.dev/websocket");
+
+const LOCAL_NEXT = [
+	"http://localhost:3000",
+	"http://192.168.1.5:3000",
+	"http://172.20.10.2:3000",
+	"http://10.0.0.8:3000",
+];
+
+it("本番では、本番の画面だけを許可する", () => {
+	expect(isAllowedOrigin(PRODUCTION, worker, PRODUCTION, false)).toBe(true);
+	for (const origin of [null, "https://example.com", ...LOCAL_NEXT]) {
+		expect(isAllowedOrigin(origin, worker, PRODUCTION, false)).toBe(false);
+	}
+});
+
+it("手元のNext.jsを許可しても、ほかのサイトは拒否する", () => {
+	for (const origin of [PRODUCTION, ...LOCAL_NEXT]) {
+		expect(isAllowedOrigin(origin, worker, PRODUCTION, true)).toBe(true);
 	}
 	for (const origin of [
 		null,
@@ -23,7 +32,7 @@ it("本番では、本番の画面と手元のNext.jsだけを許可する", () 
 		"http://172.32.0.1:3000",
 		"http://8.8.8.8:3000",
 	]) {
-		expect(isAllowedOrigin(origin, worker, PRODUCTION)).toBe(false);
+		expect(isAllowedOrigin(origin, worker, PRODUCTION, true)).toBe(false);
 	}
 });
 

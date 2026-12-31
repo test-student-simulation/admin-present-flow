@@ -4,10 +4,10 @@ export const LOCAL_DEVELOPMENT = "local-development";
 const NEXT_DEV_PORT = 3000;
 
 /**
- * 本番の Worker に、手元の Next.js（`npm run dev`）からもつなげるようにする。
- * 本番の画面だけに限るときは false にしてデプロイする。
+ * true にすると、手元の Next.js（`npm run dev`）から本番の Worker につなげるようになる。
+ * 変更したらデプロイする。授業で使う間は false にしておく。
  */
-const ALLOW_LOCAL_NEXT = true;
+const ALLOW_LOCAL_NEXT = false;
 
 /** localhost と、スマホから見るときの LAN 内のIPアドレス。インターネット上のサイトは含まない。 */
 const LOCAL_NEXT =
@@ -22,6 +22,7 @@ export function isAllowedOrigin(
 	origin: string | null,
 	workerUrl: URL,
 	allowedOrigin: string,
+	allowLocalNext: boolean = ALLOW_LOCAL_NEXT,
 ): boolean {
 	if (origin === null) {
 		return false;
@@ -29,5 +30,5 @@ export function isAllowedOrigin(
 	if (allowedOrigin === LOCAL_DEVELOPMENT) {
 		return origin === `http://${workerUrl.hostname}:${NEXT_DEV_PORT}`;
 	}
-	return origin === allowedOrigin || (ALLOW_LOCAL_NEXT && LOCAL_NEXT.test(origin));
+	return origin === allowedOrigin || (allowLocalNext && LOCAL_NEXT.test(origin));
 }

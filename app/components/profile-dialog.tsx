@@ -13,7 +13,9 @@ import {
 import { Dialog } from "./dialog";
 import { seatLabel } from "./seat-map";
 
-type FieldErrors = Partial<Record<"studentId" | "name" | "title" | "appUrl", string>>;
+type FieldErrors = Partial<
+  Record<"studentId" | "name" | "title" | "appUrl", string>
+>;
 
 function validate(profile: Profile): FieldErrors {
   const errors: FieldErrors = {};
@@ -52,7 +54,13 @@ export function ProfileDialog({
   onClose: () => void;
 }) {
   const [profile, setProfile] = useState<Profile>(
-    initial ?? { studentId: "", name: "", title: "", appUrl: "", consent: true },
+    initial ?? {
+      studentId: "",
+      name: "",
+      title: "",
+      appUrl: "",
+      consent: true,
+    },
   );
   const [errors, setErrors] = useState<FieldErrors>({});
   const titleLength = countCharacters(profile.title.trim());
@@ -104,7 +112,7 @@ export function ProfileDialog({
           label="作ったアプリのURL"
           value={profile.appUrl}
           error={errors.appUrl}
-          note="発表一覧で全員に表示されます"
+          hint="発表一覧で全員に表示されます"
           placeholder="https://"
           inputMode="url"
           autoCapitalize="none"
@@ -119,7 +127,7 @@ export function ProfileDialog({
             className="mt-0.5 size-4 shrink-0 accent-board"
           />
           <span>
-            このアプリの使用履歴を保存し、個人が分からない形にして研究、および研究発表に使用することがあります。同意いただけない場合にはチェックを外してください。同意しなくても、このアプリケーションは使用できます。
+            画面を見ていた時間やいいねなどの記録を、個人が分からない形で研究に使用することに同意します。同意しなくても、アプリは使えます。
           </span>
         </label>
 
@@ -149,6 +157,7 @@ function Field({
   value,
   error,
   note,
+  hint,
   onChange,
   ...input
 }: {
@@ -157,7 +166,10 @@ function Field({
   required?: boolean;
   value: string;
   error?: string;
+  /** 見出しの右に出す短い補足 */
   note?: string;
+  /** 入力欄の下に出す説明 */
+  hint?: string;
   placeholder?: string;
   inputMode?: "url";
   autoCapitalize?: string;
@@ -182,7 +194,9 @@ function Field({
             {required ? "必須" : "任意"}
           </span>
         </div>
-        {note && <span className="text-xs text-muted tabular-nums">{note}</span>}
+        {note && (
+          <span className="text-xs text-muted tabular-nums">{note}</span>
+        )}
       </div>
       <input
         id={id}
@@ -191,11 +205,20 @@ function Field({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         aria-invalid={Boolean(error)}
-        aria-describedby={error ? `${id}-error` : undefined}
+        aria-describedby={
+          [error && `${id}-error`, hint && `${id}-hint`]
+            .filter(Boolean)
+            .join(" ") || undefined
+        }
         autoComplete="off"
         className="text-field mt-1"
         {...input}
       />
+      {hint && (
+        <p id={`${id}-hint`} className="mt-1 text-[11px] text-muted">
+          {hint}
+        </p>
+      )}
       {error && (
         <p id={`${id}-error`} className="mt-1 text-xs text-danger">
           {error}

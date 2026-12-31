@@ -51,10 +51,10 @@
 
 | 動かし方 | 許可するサイト |
 |---|---|
-| デプロイ後 | `https://admin-present-flow.vercel.app` と、手元のNext.js（`localhost` かLAN内のIPアドレスの3000番） |
+| デプロイ後 | `https://admin-present-flow.vercel.app` |
 | `cf dev` | 同じパソコンで動くNext.js（3000番） |
 
-手元のNext.jsを許可しているのは、画面を開発するためです。本番の画面だけに限るときは、`origin.ts` の `ALLOW_LOCAL_NEXT` を `false` にしてデプロイします。
+画面の開発中に、手元のNext.jsから本番のWorkerにつなぎたいときは、`origin.ts` の `ALLOW_LOCAL_NEXT` を `true` にしてデプロイします。`localhost` とLAN内のIPアドレスの3000番が許可されます。授業で使う前に `false` に戻してください。
 
 防げるのは、ほかのサイトのページからの接続です。ブラウザ以外のプログラムは `Origin` を偽れるため、教員の操作は別にパスワードで守ります。
 
