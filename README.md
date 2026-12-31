@@ -161,7 +161,7 @@
 
 ### 接続
 
-- 本番では公開中のWorker、手元では画面を開いたのと同じパソコンの5173番につなぐ。
+- 本番でも手元でも、公開中のWorkerにつなぐ。手元のWorkerに切り替える方法は[手元のWorkerを使う](#手元のworkerを使う)を参照。
 - 切れたら自動でつなぎ直す。間隔は最長10秒で、全員が一斉につながないようにばらつかせる。
 - 25秒ごとと、画面が表示されたときに、接続が生きているか確かめる。
 
@@ -189,39 +189,44 @@
 
 ## 手元で動かす
 
-最初に一度だけ、両方の依存関係を入れ、教員用のパスワードを決めます。
+手元の画面は、**本番のWorker**につながります。データは本番と共通なので、授業中に手元から操作しないでください。
 
 ```bash
-npm install
-cd cloudflare/present-server
-npm install
-cp .dev.vars.example .dev.vars   # ADMIN_PASSWORD= の後に好きな値を書く
-```
-
-ターミナルを2つ開き、それぞれで起動します。
-
-```bash
-# 1つ目：Worker（http://localhost:5173）
-cd cloudflare/present-server
-npm run dev
-
-# 2つ目：Next.js（http://localhost:3000）
+npm install   # 初回だけ
 npm run dev
 ```
 
-`http://localhost:3000` と `http://localhost:3000/admin` を開きます。データは本番とは別に保存されます。
-
-「教室の情報を読み込んでいます…」のまま進まないときは、Workerが起動しているかを確認してください。
+`http://localhost:3000` と `http://localhost:3000/admin` を開きます。教員画面には、本番のパスワードでログインします。
 
 ### スマホで試す
 
-デプロイせずに、手元の画面をスマホで開けます。
+パソコンとスマホを同じWi-Fiにつなぎ、`npm run dev` の `Network:` に表示されたURL（例：`http://192.168.1.5:3000`）をスマホで開きます。
 
-1. パソコンとスマホを同じWi-Fiにつなぐ。
-2. Workerを `npm run dev:phone` で起動する。
-3. Next.jsを `npm run dev` で起動し、`Network:` に表示されたURL（例：`http://192.168.1.5:3000`）をスマホで開く。
+つながらないときは、WindowsファイアウォールでNode.jsの通信が許可されているかを確認します。
 
-`dev:phone` の間は、同じWi-Fiのほかの端末からも、手元のWorkerとテスト用データが見えます。信頼できるWi-Fiかテザリングで使ってください。つながらないときは、WindowsファイアウォールでNode.jsの通信が許可されているかを確認します。
+### 手元のWorkerを使う
+
+Workerを変更するときや、本番のデータに触れずに試すときに使います。
+
+1. `app/lib/room-client.ts` の `getWebSocketUrl` で、3行のコメントを外す。外したままVercelに出しても、本番では本番のWorkerにつながる。
+2. 初回だけ、依存関係を入れて手元用のパスワードを決める。
+
+   ```bash
+   cd cloudflare/present-server
+   npm install
+   cp .dev.vars.example .dev.vars   # ADMIN_PASSWORD= の後に好きな値を書く
+   ```
+
+3. Next.jsとは別のターミナルで、Workerを起動する。
+
+   ```bash
+   cd cloudflare/present-server
+   npm run dev         # スマホからも使うときは npm run dev:phone
+   ```
+
+`dev:phone` の間は、同じWi-Fiのほかの端末からも、手元のWorkerとテスト用データが見えます。信頼できるWi-Fiかテザリングで使ってください。
+
+「教室の情報を読み込んでいます…」のまま進まないときは、Workerが起動しているかを確認してください。
 
 ### 検査
 
@@ -237,4 +242,4 @@ npm run build
 1. 先に[Workerをデプロイ](cloudflare/README.md#デプロイ)する。
 2. Next.jsをVercelにデプロイする。
 
-本番のWorkerにつながるのは `https://admin-present-flow.vercel.app` だけです。Vercelのプレビュー用URLからはつながりません。
+Vercelのプレビュー用URLからは、Workerにつながりません。

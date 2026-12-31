@@ -3,10 +3,26 @@ import { isAllowedOrigin, LOCAL_DEVELOPMENT } from "../src/origin.ts";
 
 const PRODUCTION = "https://admin-present-flow.vercel.app";
 
-it("本番では、決められたサイトだけを許可する", () => {
+it("本番では、本番の画面と手元のNext.jsだけを許可する", () => {
 	const worker = new URL("https://present-server.example.workers.dev/websocket");
-	expect(isAllowedOrigin(PRODUCTION, worker, PRODUCTION)).toBe(true);
-	for (const origin of [null, "http://localhost:3000", "http://192.168.1.5:3000"]) {
+	for (const origin of [
+		PRODUCTION,
+		"http://localhost:3000",
+		"http://192.168.1.5:3000",
+		"http://172.20.10.2:3000",
+		"http://10.0.0.8:3000",
+	]) {
+		expect(isAllowedOrigin(origin, worker, PRODUCTION)).toBe(true);
+	}
+	for (const origin of [
+		null,
+		"https://example.com",
+		"http://localhost:8080",
+		"http://localhost.example.com:3000",
+		"http://192.168.1.5.example.com:3000",
+		"http://172.32.0.1:3000",
+		"http://8.8.8.8:3000",
+	]) {
 		expect(isAllowedOrigin(origin, worker, PRODUCTION)).toBe(false);
 	}
 });

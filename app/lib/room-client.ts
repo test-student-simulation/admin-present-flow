@@ -17,11 +17,14 @@ import {
 import { createRandomId } from "./random-id";
 import { ViewingTracker } from "./viewing-tracker";
 
-/** 手元では、画面を開いたのと同じパソコン（localhost や 192.168.x.x）の Worker につなぐ。 */
-const getWebSocketUrl = () =>
-  process.env.NODE_ENV === "production"
-    ? "wss://present-server.nakada-toyohisa.workers.dev/websocket"
-    : `ws://${window.location.hostname}:5173/websocket`;
+/** 手元の `npm run dev` でも、本番の Worker につなぐ。データは本番と共通になる。 */
+const getWebSocketUrl = () => {
+  // 手元の Worker につなぐときは、次の3行のコメントを外す（本番のビルドには影響しない）。
+  // if (process.env.NODE_ENV !== "production") {
+  //   return `ws://${window.location.hostname}:5173/websocket`;
+  // }
+  return "wss://present-server.nakada-toyohisa.workers.dev/websocket";
+};
 
 const PING_INTERVAL_MS = 25_000;
 const PONG_TIMEOUT_MS = 5_000;

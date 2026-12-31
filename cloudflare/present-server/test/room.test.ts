@@ -86,7 +86,7 @@ const select = (seat: number, studentId: string) => ({
 it("許可したサイト以外からの接続を拒否する", async () => {
 	expect((await connect(ORIGIN)).status).toBe(101);
 	expect((await connect("https://example.com")).status).toBe(403);
-	expect((await connect("http://localhost:3000")).status).toBe(403);
+	expect((await connect("http://localhost:3000")).status).toBe(101);
 	expect((await connect(null)).status).toBe(403);
 });
 
