@@ -6,6 +6,8 @@ import {
   type Presenter,
   type ReceivedReactions,
 } from "../lib/protocol";
+import { LikeButton } from "./like-button";
+import { LikeIcon } from "./like-icon";
 import type { RoomClient, RoomState } from "../lib/room-client";
 
 export function ScheduleList({
@@ -69,19 +71,24 @@ export function ScheduleList({
                 hasApp={Boolean(item.appUrl)}
               />
             )}
-            <div className="flex flex-wrap items-center gap-x-4">
-              {item.appUrl && (
-                <a
-                  onClick={() => client.openApp(item.id)}
-                  href={item.appUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-block py-2.5 text-sm font-bold underline underline-offset-2"
-                >
-                  アプリを開く
-                  <span className="sr-only">（{item.name}、新しいタブ）</span>
-                </a>
-              )}
+            {item.appUrl && (
+              <a
+                onClick={() => client.openApp(item.id)}
+                href={item.appUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block py-2.5 text-sm font-bold underline underline-offset-2"
+              >
+                アプリを開く
+                <span className="sr-only">（{item.name}、新しいタブ）</span>
+              </a>
+            )}
+          </div>
+          <div className="flex shrink-0 flex-col items-end">
+            <span className="pt-0.5 text-xs font-bold">
+              {STATUS_LABEL[item.status]}
+            </span>
+            <div className="-mr-2 -mb-1.5 flex">
               {item.status !== "waiting" &&
                 item.id !== myId &&
                 LIKE_KINDS.map((kind) => {
@@ -90,24 +97,20 @@ export function ScheduleList({
                       like.presenterId === item.id && like.kind === kind.id,
                   );
                   return (
-                    <button
+                    <LikeButton
                       key={kind.id}
-                      type="button"
-                      aria-pressed={pressed}
-                      aria-label={`${item.name}に${kind.label}`}
+                      kind={kind.id}
+                      label={`${item.name}に${kind.label}`}
+                      pressed={pressed}
                       disabled={!connected}
-                      onClick={() => client.setLike(item.id, kind.id, !pressed)}
-                      className="like-button"
-                    >
-                      <span aria-hidden>{kind.emoji}</span> {kind.label}
-                    </button>
+                      onToggle={() =>
+                        client.setLike(item.id, kind.id, !pressed)
+                      }
+                    />
                   );
                 })}
             </div>
           </div>
-          <span className="shrink-0 pt-0.5 text-xs font-bold">
-            {STATUS_LABEL[item.status]}
-          </span>
         </li>
       ))}
     </ol>
@@ -125,9 +128,9 @@ function ReceivedCounts({
   return (
     <p className="mt-1 flex flex-wrap gap-x-4 text-sm font-bold tabular-nums">
       {LIKE_KINDS.map((kind) => (
-        <span key={kind.id}>
-          <span aria-hidden>{kind.emoji}</span>
-          <span className="sr-only">{kind.label}</span>{" "}
+        <span key={kind.id} className="flex items-center gap-1">
+          <LikeIcon kind={kind.id} className="size-4" />
+          <span className="sr-only">{kind.label}</span>
           {received.likes.find((like) => like.kind === kind.id)?.count ?? 0}
         </span>
       ))}

@@ -28,7 +28,7 @@ export const CORNERS: ReadonlyArray<Corner> = [
 ];
 
 /** いいねの種類。1行足すと、ボタンと集計が増える。id は保存されるので後から変えないこと。 */
-export const LIKE_KINDS = [{ id: "like", emoji: "👍", label: "いいね" }] as const;
+export const LIKE_KINDS = [{ id: "like", label: "いいね" }] as const;
 
 export type LikeKind = (typeof LIKE_KINDS)[number]["id"];
 

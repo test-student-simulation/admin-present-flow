@@ -187,7 +187,7 @@ VercelのURLを変えたときは、`PRODUCTION_ORIGIN` を書き換えてデプ
 
 ### いいねの種類を増やす
 
-`protocol.ts` の `LIKE_KINDS` に1行足し、WorkerとNext.jsの両方をデプロイします。`id` は保存データに使うので、後から変えないでください。
+`protocol.ts` の `LIKE_KINDS` に1行、`app/components/like-icon.tsx` にアイコンの形を足し、WorkerとNext.jsの両方をデプロイします。`id` は保存データに使うので、後から変えないでください。
 
 ## 開発とテスト
 

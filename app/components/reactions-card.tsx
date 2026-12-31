@@ -1,4 +1,5 @@
 import { LIKE_KINDS, type ReceivedReactions } from "../lib/protocol";
+import { LikeIcon } from "./like-icon";
 
 /** 自分の発表への反応。本人の画面にだけ出す。 */
 export function ReactionsCard({
@@ -19,11 +20,13 @@ export function ReactionsCard({
       <dl className="mt-1 flex flex-wrap gap-x-6 gap-y-1">
         {LIKE_KINDS.map((kind) => (
           <div key={kind.id} className="flex items-baseline gap-1.5">
-            <dt className="text-sm">
-              <span aria-hidden>{kind.emoji}</span> {kind.label}
+            <dt className="flex items-center gap-1 text-sm">
+              <LikeIcon kind={kind.id} className="size-4" />
+              {kind.label}
             </dt>
             <dd className="text-xl font-bold tabular-nums">
-              {reactions.likes.find((item) => item.kind === kind.id)?.count ?? 0}
+              {reactions.likes.find((item) => item.kind === kind.id)?.count ??
+                0}
             </dd>
           </div>
         ))}

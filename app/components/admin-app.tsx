@@ -85,10 +85,13 @@ export function AdminApp() {
       <ConnectionNotice connected={connected} />
       <section
         aria-label="管理コンソール"
-        className="sticky top-0 z-10 border-b border-seat-edge bg-surface"
+        className="admin-console sticky top-0 z-10"
       >
         <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-x-6 gap-y-2 px-6 py-3">
           <div className="flex items-center gap-3 text-sm">
+            <span className="tag mr-2 border border-current py-0.5">
+              教員用
+            </span>
             <span className={isSchedule ? "text-muted" : "font-bold"}>
               席選択
             </span>
