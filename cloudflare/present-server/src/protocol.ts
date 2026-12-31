@@ -9,7 +9,7 @@ export const SEATS_PER_ROW = DESKS_PER_ROW * SEATS_PER_DESK;
 export const SEAT_COUNT = ROW_COUNT * SEATS_PER_ROW;
 
 export const NAME_MAX_LENGTH = 40;
-export const TITLE_MAX_LENGTH = 60;
+export const TITLE_MAX_LENGTH = 40;
 export const APP_URL_MAX_LENGTH = 500;
 
 /** 席番号。左前が0で、右へ1ずつ、後ろの列へ9ずつ増える。 */

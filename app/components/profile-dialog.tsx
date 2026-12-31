@@ -104,7 +104,7 @@ export function ProfileDialog({
           label="作ったアプリのURL"
           value={profile.appUrl}
           error={errors.appUrl}
-          note="発表一覧で全員に表示"
+          note="発表一覧で全員に表示されます"
           placeholder="https://"
           inputMode="url"
           autoCapitalize="none"
@@ -119,7 +119,7 @@ export function ProfileDialog({
             className="mt-0.5 size-4 shrink-0 accent-board"
           />
           <span>
-            このアプリの使用履歴（画面を見ていた時間、いいね、発表者のアプリを開いた記録など）を保存し、個人が分からない形にして研究（学会発表など）に使用することに同意します。同意しなくても、アプリは同じように使えます。
+            このアプリの使用履歴を保存し、個人が分からない形にして研究、および研究発表に使用することがあります。同意いただけない場合にはチェックを外してください。同意しなくても、このアプリケーションは使用できます。
           </span>
         </label>
 

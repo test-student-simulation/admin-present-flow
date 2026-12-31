@@ -255,6 +255,7 @@ function LoginForm({
           id="password"
           type="password"
           value={password}
+          autoFocus
           autoComplete="current-password"
           onChange={(event) => setPassword(event.target.value)}
           className="text-field mt-1"

@@ -129,14 +129,14 @@ it("入力の形式と文字数を確認する", async () => {
 	for (const bad of [
 		{ ...valid, studentId: "12345" },
 		{ ...valid, name: "  " },
-		{ ...valid, title: "あ".repeat(61) },
+		{ ...valid, title: "あ".repeat(41) },
 		{ ...valid, seat: 63 },
 		{ ...valid, appUrl: "javascript:alert(1)" },
 	]) {
 		await client.request(bad);
 		expect(client.last("error")?.code).toBe("bad-request");
 	}
-	await client.request({ ...valid, title: "あ".repeat(60) });
+	await client.request({ ...valid, title: "あ".repeat(40) });
 	expect(client.last("me")?.seat).toBe(0);
 });
 

@@ -33,12 +33,24 @@ export function SeatMap({
 
   return (
     <div>
-      <div className="mx-auto mb-4 w-1/2 rounded-md bg-board py-1.5 text-center text-xs font-bold tracking-[0.5em] text-white">
-        <span className="-mr-[0.5em]">教卓</span>
+      <div className="ml-6 sm:ml-14">
+        <div className="mx-auto mb-4 w-1/2 border-2 border-desk py-1.5 text-center text-xs tracking-[0.5em] text-muted">
+          <span className="-mr-[0.5em]">教卓</span>
+        </div>
       </div>
       <div className="space-y-2.5 sm:space-y-4">
         {range(ROW_COUNT).map((row) => (
-          <div key={row} className="grid grid-cols-3 gap-2 sm:gap-6">
+          <div
+            key={row}
+            className="grid grid-cols-[1.25rem_repeat(3,minmax(0,1fr))] items-center gap-x-2 sm:grid-cols-[2rem_repeat(3,minmax(0,1fr))] sm:gap-x-6"
+          >
+            {/* 席の読み上げに「前から○列目」が入るので、ここは読み上げない。 */}
+            <span
+              aria-hidden
+              className="-mr-1 pt-2 text-center text-xs whitespace-nowrap text-muted tabular-nums sm:mr-0 sm:text-sm"
+            >
+              {row + 1}列
+            </span>
             {range(DESKS_PER_ROW).map((desk) => (
               <div key={desk}>
                 <div className="h-1.5 rounded-sm bg-desk sm:h-2.5" />

@@ -67,7 +67,7 @@ export function StudentApp() {
           <h1 className="text-base leading-snug font-bold sm:text-xl">
             {seated
               ? "発表が始まるまで、この画面のままお待ちください"
-              : "今いる席をタップしてください"}
+              : "今いる席をタップして、発表者情報を登録してください"}
             {isSchedule && (
               <span className="mt-0.5 block text-sm font-normal text-muted">
                 発表が始まっています。席を登録すると、発表順に追加されます。
